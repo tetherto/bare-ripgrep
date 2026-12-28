@@ -1,7 +1,7 @@
 # bare-ripgrep
 
 > [!WARNING]
-> Note that this an experimental module, not ready for production use. There is likely bugs or other issues.
+> Note that this is an experimental module, not ready for production use. There are likely bugs or other issues.
 
 ripgrep's search and walk crates (`ignore`, `grep-searcher`, `grep-regex`) as a native addon for Bare and Node. It searches a local folder without an `rg` subprocess, so it also runs on iOS and Android.
 
