@@ -14,6 +14,7 @@ use crate::request::Request;
 use crate::scope::{threads, Scope};
 
 const MAX_LINE_CHARS: usize = 500;
+const MAX_LINE_CHARS_BYTES: usize = 3 * MAX_LINE_CHARS;
 // head only: a NUL further in is text, as in the harness
 const BINARY_PROBE_BYTES: usize = 1024;
 // a longer line is searched in its head only
@@ -25,6 +26,23 @@ pub struct Hit {
     path: String,
     line: u64,
     text: String,
+    length: usize,
+    #[serde(rename = "match")]
+    found: Span,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    around: Option<Around>,
+}
+
+#[derive(Serialize, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Span {
+    start: usize,
+    end: usize,
+}
+
+#[derive(Serialize, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Around {
+    text: String,
+    start: usize,
 }
 
 #[derive(Serialize)]
@@ -197,10 +215,23 @@ impl Sink for Collect<'_> {
             }
         }
 
+        let (from, to) = match self.matcher.find(line) {
+            Ok(Some(first)) => (first.start(), first.end()),
+            _ => (0, 0),
+        };
+        let text = clip(line);
+        let start = utf16_units(&line[..from]);
+        let end = start + utf16_units(&line[from..to]);
+        let around = (end > utf16_units(text.as_bytes()))
+            .then(|| window_around_match(line, from, to, start));
+
         self.hits.push(Hit {
             path: self.path.to_string(),
             line: found.line_number().unwrap_or(0),
-            text: clip(line),
+            text,
+            length: utf16_units(line),
+            found: Span { start, end },
+            around,
         });
         Ok(self.hits.len() < self.room)
     }
@@ -221,4 +252,53 @@ fn clip(line: &[u8]) -> String {
         text.push(ch);
     }
     text
+}
+
+fn utf16_units(bytes: &[u8]) -> usize {
+    String::from_utf8_lossy(bytes).encode_utf16().count()
+}
+
+fn is_continuation_byte(byte: u8) -> bool {
+    byte & 0xC0 == 0x80
+}
+
+fn window_around_match(line: &[u8], from: usize, to: usize, start_units: usize) -> Around {
+    let mut low = from.saturating_sub(MAX_LINE_CHARS_BYTES);
+    while low < from && is_continuation_byte(line[low]) {
+        low += 1;
+    }
+    let mut high = line.len().min(from + MAX_LINE_CHARS_BYTES);
+    while high < line.len() && high > from && is_continuation_byte(line[high]) {
+        high -= 1;
+    }
+
+    let before = utf16_units(&line[low..from]);
+    let region = String::from_utf8_lossy(&line[low..high]);
+    let lead = MAX_LINE_CHARS.saturating_sub(utf16_units(&line[from..to])) / 2;
+    let mut skip = before.saturating_sub(lead);
+    if high == line.len() {
+        let all = region.encode_utf16().count();
+        skip = skip.min(all.saturating_sub(MAX_LINE_CHARS));
+    }
+
+    let mut skipped = 0;
+    let mut taken = 0;
+    let mut text = String::new();
+    for ch in region.chars() {
+        let size = ch.len_utf16();
+        if skipped < skip {
+            skipped += size;
+            continue;
+        }
+        if taken + size > MAX_LINE_CHARS {
+            break;
+        }
+        text.push(ch);
+        taken += size;
+    }
+
+    Around {
+        text,
+        start: start_units - before + skipped,
+    }
 }

@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A hit says where its first match is: `match: { start, end }` and the line's `length`, in UTF-16
+  units. When the match lies past the 500 units of `text`, `around: { text, start }` holds the
+  part of the line around it. Before this a match deep in a long line came back as the head of
+  the line with no sign of where the match was, and a caller had to read the file again to show
+  it ([usage](README.md#semantics))
+
+  ```js
+  const { hits } = await search({ root, queries: ['needle'] })
+  // { path: 'data.json', line: 1, text: '{"a":…', length: 2007,
+  //   match: { start: 2001, end: 2007 }, around: { text: '…needle', start: 1507 } }
+  ```
+
 ## [0.0.1] - 2026-11-12
 
 ### Added

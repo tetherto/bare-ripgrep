@@ -23,7 +23,7 @@ const { hits, truncated, cut } = await search({
   queries: ['todo', 'fixme'],
   include: '*.ts'
 })
-// hits: [{ path: 'src/a.ts', line: 12, text: '// TODO: ...' }]
+// hits: [{ path: 'src/a.ts', line: 12, text: '// TODO: ...', length: 12, match: { start: 3, end: 7 } }]
 
 const { files } = await walk({ root: '/path/to/project', folder: 'src' })
 // files: [{ path: 'src/a.ts', mtime: 1760000000000 }]
@@ -45,7 +45,7 @@ const { files } = await walk({ root: '/path/to/project', folder: 'src' })
 | `maxEntries`     | `10000` | Most entries (files and folders) the walk keeps.                                          |
 | `signal`         |         | `AbortSignal`. Abort rejects with an `AbortError` and stops the native work.              |
 
-Resolves `{ hits: { path, line, text }[], truncated, cut }`. Hits are sorted by path, then line. `truncated` is set when there were more hits than `maxMatches` or more entries than `maxEntries`. `cut` is set when a line past 1 MiB was searched in its head only.
+Resolves `{ hits: { path, line, text, length, match, around? }[], truncated, cut }`. Hits are sorted by path, then line. `truncated` is set when there were more hits than `maxMatches` or more entries than `maxEntries`. `cut` is set when a line past 1 MiB was searched in its head only.
 
 ### `walk(options)`
 
@@ -59,6 +59,7 @@ Same scope options (`root`, `folder`, `include`, `deny`, `includeIgnored`, `maxE
 - `.git`, `node_modules` and `.trash` are always skipped. `.hg`, `.svn`, `.venv`, `.cache` and `.next` are skipped unless `includeIgnored`.
 - Symlinks are never followed, files or folders.
 - Hit text is the line without its `\n` (a `\r` stays), cut to 500 UTF-16 units. A line past 1 MiB is searched in its head only.
+- `match` is where the line's first match starts and ends, and `length` the line's length, all in UTF-16 units from the start of the line, so `line.slice(match.start, match.end)` is the match. When the match ends past `text`, `around` holds at most 500 UTF-16 units of the line around it, centred on the match where the line has room, and `around.start` says where they start. Text is left out before it when `around.start > 0`, and after it when `around.start + around.text.length < length`.
 - With `maxMatches`, the hits kept are the first by path then line, whatever the thread timing.
 
 ## Differences from the harness engine
