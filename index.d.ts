@@ -5,6 +5,15 @@ export interface Hit {
   line: number
   /** The line without its newline, at most 500 UTF-16 units. */
   text: string
+  /** The line's length in UTF-16 units; of a line past 1 MiB, the head that was searched. */
+  length: number
+  /** The line's first match, in UTF-16 units from the start of the line. */
+  match: { start: number; end: number }
+  /**
+   * Only when the match ends past `text`: at most 500 UTF-16 units of the line around the match,
+   * and where they start in the line.
+   */
+  around?: { text: string; start: number }
 }
 
 export interface WalkedFile {
